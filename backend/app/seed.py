@@ -4,6 +4,24 @@ from __future__ import annotations
 from typing import Any
 
 SEED_ROWS: dict[str, list[dict[str, Any]]] = {
+    # 耗材库存：批量领用从这里占用可用量，已发数量只随发放回执增长。
+    "consumable_stock": [
+        {
+            "id": 1,
+            "耗材名称": "移液枪头",
+            "耗材编码": "TIP-10-001",
+            "单位": "份",
+            "库存数量": 9,
+            "已发数量": 0,
+            "可用数量": 9,
+            "负责人": "耗材管理员",
+            "附注": "批量领用场景初始库存",
+        }
+    ],
+    # 按项目分配的批量领用申请与逐轮回执。
+    "consumable_batch": [],
+    # 同步到各实验项目的领用台账（含成功行与未发原因）。
+    "project_ledger": [],
     "project": [{'id': 1,
   'status': '草稿',
   'pending': True,

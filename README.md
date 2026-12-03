@@ -60,6 +60,7 @@ npm run dev
 | 偏差记录 | `deviation` | 偏差记录 | 偏差描述、发现时间、影响评估 |
 | 温控日志 | `temperature` | 温控日志 | 记录时间、设定温度、实际温度 |
 | 耗材领用 | `consumable` | 耗材领用 | 耗材名称、领用数量、领用日期 |
+| 耗材批量领用 | `consumable-batch`（独立路由） | 按项目分配的批量领用申请、库存、项目台账 | 申请编号、耗材、按项目分项、逐轮回执 |
 | 标本制作 | `specimen` | 标本制作 | 标本编号、来源样本、制作方法 |
 | 培养监测 | `culture` | 培养监测 | 培养基批号、接种日期、生长状态 |
 | 灭菌记录 | `sterilization` | 灭菌记录 | 灭菌方法、灭菌温度、持续时间 |
@@ -77,3 +78,28 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 耗材批量领用（按项目分配）
+
+逐条登记（`/api/consumable`）保留不变；一个申请覆盖多个项目各自数量的批量领用走
+独立路由 `/api/consumable-batch`，领域逻辑在 `app/services/consumable_batch.py`、
+`consumable_stock.py`、`project_ledger.py`，三者在同一条 `BEGIN IMMEDIATE`
+跨模块事务（`store.edit_many`）内完成库存占用、回执落库与台账同步。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET/POST /api/consumable-batch/stock` | 查询库存/可用量，耗材方补货或登记新耗材 |
+| `POST /api/consumable-batch/applications` | 提交批量申请并立即办理；`申请编号` 为幂等键，重复提交只返回原回执、不二次扣减 |
+| `GET /api/consumable-batch/applications` | 申请列表，可按耗材、申请编号、项目、状态过滤 |
+| `GET /api/consumable-batch/applications/{id}` | 申请详情，含首轮及历次补发的全部回执 |
+| `POST /api/consumable-batch/applications/{id}/reissue` | 对原申请的未发分项继续办理（补发），原回执保留并追加新一轮 |
+| `GET /api/consumable-batch/projects?项目名称=` | 按项目查成功项（台账）、未发数量与未发原因 |
+| `GET /api/consumable-batch/project-ledger` | 项目领用台账，耗材方发放结果按项目同步 |
+| `POST /api/consumable-batch/project-ledger/sign` | 项目负责人按相同回执编号一次性签收同号回执的全部分项 |
+
+规则要点：
+
+- 可用量 = 库存数量 − 已发数量，库存只随成功发放增加占用；冲突申请下成功行合计
+  始终不超过库存总量，同一份可用量不会被两个项目重复领走。
+- 部分可办理时按分项顺序占用，未发数量与原因保留在原申请分项上，补货后可补发。
+- 回执按轮次追加、永不覆盖；台账签收幂等，同一回执的签收人必须一致。
